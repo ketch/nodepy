@@ -1,6 +1,99 @@
 
 .. _changes:
 
+What's new in version 1.2
+=========================
+
+Requirements and packaging
+--------------------------
+- Requires Python 3.10 or later and NumPy 2.0 or later.  Tested with
+  Python 3.10, 3.13 and 3.14.
+- NodePy is now licensed under the BSD 3-Clause License.
+- The wheel again includes the method coefficient files in
+  ``nodepy/method_coefficients``, which the 1.1.1 packages on PyPI omitted.
+- All package metadata is in ``pyproject.toml``; ``setup.py`` has been removed.
+  Install with ``pip install .`` instead of ``python setup.py install``.
+- The undeclared dependency on ``six`` has been removed.
+
+Changes that can affect results or existing code
+------------------------------------------------
+- Order conditions are evaluated directly instead of through generated code.
+  ``order()`` has no upper limit on the order it can determine (the generated
+  code omitted some conditions of orders 11 to 14, so ``order()`` could report
+  an order a method does not have), and ``extremely_high_order`` is ignored.
+  ``principal_error_norm`` now works for methods of order 10 and higher.
+  Exact computations are much faster.
+- The default tolerance of ``order()``, and of ``error_metrics`` and the
+  accuracy-efficiency functions that pass it on, is now 1e-13 instead of 1e-14.
+- Problems are reported with ``warnings.warn`` instead of ``print``, and many
+  conditions that used to print a message and continue now raise an exception:
+  reaching ``max_steps``, unknown controller types, problem names, file names
+  and low-storage types, ``errtol`` without an error estimator, and calling a
+  time stepper on a method that has none.  Invalid arguments to the low-storage
+  classes raise ``ValueError``, and the controller-stability plots raise
+  ``NotImplementedError`` for implicit pairs.
+- ``error_metrics`` no longer prints the order of the method.  For
+  ``ExplicitRungeKuttaPair``, ``D`` is now the largest coefficient in
+  magnitude, as for ``RungeKuttaMethod``, instead of the largest signed
+  coefficient.  This changes ``D`` for Fehlberg45, Zonneveld43, Tsit5, CK5,
+  HH5, HH5S and DP5.
+- ``plot_stability_region`` for linear multistep and two-step Runge-Kutta
+  methods draws in a new figure unless given ``fignum``, and returns the figure.
+- ``TwoRRungeKuttaMethod.lstype`` is ``'2R'`` or ``'3R'`` instead of
+  ``'2R+_pair'``.
+- ``__num__`` converts all coefficient arrays of linear multistep and two-step
+  Runge-Kutta methods, not only the first one.
+
+Bundled methods
+---------------
+- SSP53 is replaced by an optimal SSP(5,3) method whose coefficients are
+  known exactly, with the same SSP coefficient.  The published coefficients
+  satisfied the order conditions only to about 1e-10, so ``order()``
+  returned 0.  The Butcher coefficients differ from the published ones by
+  up to 2e-3.
+- SSP54 uses the optimal method, computed to 700 digits (SSP coefficient
+  1.50818004918980).  The previous coefficients were about 4e-10 from the
+  optimum.
+- SS3: ``b`` and ``bhat`` are swapped, so that it is a 3(2) pair.
+- The two-step Runge-Kutta method ``order5`` has been recomputed to double
+  precision.
+- Lambert65 has been removed; it has order 2 even in exact arithmetic.
+- Corrected references for SSP54 and SSP63.
+
+Other bug fixes
+---------------
+- ``ODESolver`` updates the solution after every accepted adaptive step,
+  starts from ``ivp.t0`` by default, and lands exactly on output times.
+- Butcher-form steps evaluate the right-hand side ``s`` times per step instead
+  of ``1+s(s-1)/2`` times.
+- ``imaginary_stability_interval`` no longer returns 0 for every A-stable
+  method.
+- ``TwoStepRungeKuttaMethod.stability_matrix`` had the wrong sign of ``b``.
+- Many fixes for low-storage methods, dense output, pairs, exact
+  coefficients, Python 3.13 and NumPy 2.
+
+New features
+------------
+- ``rooted_trees.tree_ids`` and related functions list rooted trees of any
+  number of nodes.
+- ``nodepy.snp`` has helpers for exact and floating-point values:
+  ``is_exact``, ``to_float``, ``to_float_poly1d``, ``maximum`` and ``max_abs``.
+
+Testing and documentation
+-------------------------
+- Tests run with pytest (doctests, unit tests and the example notebooks), on
+  GitHub Actions, with coverage reported to Codecov.
+- New tests check every bundled method against its documented order.
+- The documentation builds again on Read the Docs, and equations render.
+- The citation instructions include the JOSS paper.
+
+What's new in version 1.1
+=========================
+- Fix the Shu-Osher coefficients of SSP22 and SSP33.
+- More accurate coefficients for SSP54.
+- Generate code for the Runge-Kutta order conditions in MATLAB and JuMP.
+- Many fixes to the documentation.
+
 What's new in version 1.0
 =========================
 - Improvements to low-storage RK methods (thanks to @ranocha)
