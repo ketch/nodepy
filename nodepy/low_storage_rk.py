@@ -197,8 +197,8 @@ class TwoRRungeKuttaMethod(ExplicitRungeKuttaMethod):
         worrying about the representation of the method.
         """
         numself = super(TwoRRungeKuttaMethod, self).__num__()
-        if self.a.dtype == object:
-            numself.a = np.array(self.a, dtype=np.float64)
+        if snp.is_exact(self.a):
+            numself.a = snp.to_float(self.a)
         else:
             numself.a = self.a.copy()
         return numself
@@ -252,8 +252,8 @@ class TwoRRungeKuttaPair(ExplicitRungeKuttaPair):
         worrying about the representation of the method.
         """
         numself = super(TwoRRungeKuttaPair, self).__num__()
-        if self.a.dtype == object:
-            numself.a = np.array(self.a, dtype=np.float64)
+        if snp.is_exact(self.a):
+            numself.a = snp.to_float(self.a)
         else:
             numself.a = self.a.copy()
         return numself

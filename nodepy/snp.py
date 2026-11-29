@@ -13,7 +13,7 @@ def normalize(*arrays):
     """
     for array in arrays:
         if array is None: continue
-        if array.dtype==object:
+        if is_exact(array):
             onedarray=array.reshape(-1)
             for i,elem in enumerate(onedarray):
                 if not isinstance(elem,sympy.Basic):
@@ -32,7 +32,7 @@ class poly1d(np.poly1d):
     numpy.poly1d does; coefficients that contain symbols are printed by SymPy.
     """
     def __str__(self):
-        if self.coeffs.dtype != object:
+        if not is_exact(self.coeffs):
             return super(poly1d, self).__str__()
         try:
             coeffs = np.array([complex(c) for c in self.coeffs])
@@ -43,6 +43,100 @@ class poly1d(np.poly1d):
         if np.all(coeffs.imag == 0):
             coeffs = coeffs.real
         return str(np.poly1d(coeffs, variable=self.variable))
+
+
+def is_exact(*arrays):
+    """
+    True if any of the arrays holds exact (SymPy) values, i.e. has dtype
+    object.  Arguments that are None are ignored.
+
+    **Examples**::
+
+        >>> import numpy as np, sympy
+        >>> from nodepy import snp
+        >>> snp.is_exact(np.array([1., 2.]))
+        False
+        >>> snp.is_exact(np.array([1., 2.]), np.array([sympy.Rational(1, 2)]))
+        True
+    """
+    return any(np.asarray(x).dtype == object for x in arrays if x is not None)
+
+
+def to_float(x):
+    """
+    Return a new floating-point (numpy.float64) array with the values of x.
+
+    Raises TypeError if some entry cannot be converted to a real
+    floating-point number, for instance because it contains a free symbol.
+
+    **Examples**::
+
+        >>> import numpy as np, sympy
+        >>> from nodepy import snp
+        >>> snp.to_float(np.array([sympy.Rational(1, 4), sympy.sqrt(4)]))
+        array([0.25, 2.  ])
+        >>> snp.to_float(np.array([sympy.Symbol('x')]))
+        Traceback (most recent call last):
+          ...
+        TypeError: Cannot convert expression to float
+    """
+    return np.array(x, dtype=np.float64)
+
+
+def to_float_poly1d(p):
+    """
+    Return the polynomial p with floating-point coefficients.  A polynomial
+    whose coefficients are not exact is returned unchanged.
+
+    Raises TypeError if some coefficient cannot be converted to a real
+    floating-point number.
+
+    **Examples**::
+
+        >>> import numpy as np, sympy
+        >>> from nodepy import snp
+        >>> p = snp.poly1d(np.array([sympy.Rational(1, 2), 1], dtype=object))
+        >>> snp.to_float_poly1d(p)
+        poly1d([0.5, 1. ])
+    """
+    if not is_exact(p.coeffs):
+        return p
+    return np.poly1d(to_float(p.coeffs), variable=p.variable)
+
+
+def maximum(values):
+    """
+    Return the largest of the values, without converting it.
+
+    The values are compared as floating-point numbers, because SymPy cannot
+    always decide inequalities between exact expressions.  Raises TypeError
+    if some value cannot be converted to a real floating-point number.
+
+    **Examples**::
+
+        >>> import sympy
+        >>> from nodepy import snp
+        >>> snp.maximum([sympy.sqrt(2), sympy.Rational(3, 2), 1.])
+        3/2
+    """
+    return max(values, key=float)
+
+
+def max_abs(values):
+    """
+    Return the largest of the absolute values of the given values.
+
+    The comparison is done as in :func:`maximum`, and the result is not
+    converted, so it is exact for exact values.
+
+    **Examples**::
+
+        >>> import sympy
+        >>> from nodepy import snp
+        >>> snp.max_abs([sympy.Rational(-3, 2), sympy.sqrt(2)])
+        3/2
+    """
+    return maximum([abs(v) for v in values])
 
 
 def is_zero(x):
@@ -71,7 +165,7 @@ def solve(A,b):
         If A holds exact values, solve exactly using sympy.
         Otherwise, solve in floating-point using numpy.
     """
-    if A.dtype==object:
+    if is_exact(A):
         Asym=sympy.Matrix(A)
         bsym=sympy.Matrix(b)
         # Silly sympy makes row vectors when we want a column vector:
@@ -109,7 +203,7 @@ def poly(A,mode='exact'):
     if mode=='exact': return sympy.berkowitz
 
 def norm(x):
-    if x.dtype == object:
+    if is_exact(x):
         from sympy import sqrt
         return sqrt(np.sum(x**2))
     else:
