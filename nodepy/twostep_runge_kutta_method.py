@@ -228,9 +228,11 @@ class TwoStepRungeKuttaMethod(GeneralLinearMethod):
         """
         import copy
         numself = copy.deepcopy(self)
-        if self.A.dtype==object:
-            for coeff_array in ['A','Ahat','b','bhat','theta','d']:
-                setattr(numself,coeff_array,np.array(getattr(self,coeff_array),dtype=np.float64))
+        coeff_arrays = ['A','Ahat','b','bhat','theta','d']
+        if snp.is_exact(*[getattr(self,name) for name in coeff_arrays]):
+            for name in coeff_arrays:
+                if getattr(self,name) is not None:
+                    setattr(numself,name,snp.to_float(getattr(self,name)))
         return numself
 
     def plot_stability_region(self,N=50,bounds=None,
@@ -414,7 +416,7 @@ class TwoStepRungeKuttaMethod(GeneralLinearMethod):
             T2 =  np.hstack([bh,self.b.T,np.zeros([1,1])])
             T = np.vstack([T0,T1,T2])
 
-        return S.astype(np.float64), T.astype(np.float64)
+        return snp.to_float(S), snp.to_float(T)
 
 
     def is_absolutely_monotonic(self,r,tol):

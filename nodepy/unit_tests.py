@@ -276,6 +276,43 @@ class LMMPropertiesTest(ut.TestCase):
         self.assertEqual(lmm.backward_difference_formula(1).ssp_coefficient(), sympy.oo)
 
 
+class ExactFloatConversionTest(ut.TestCase):
+    """__num__ converts every coefficient array to floating point when any
+    of them is exact (see nodepy.snp.is_exact and nodepy.snp.to_float)."""
+
+    def test_lmm_with_exact_beta_only(self):
+        import sympy
+        alpha = np.array([-1., 1.])
+        beta = np.array([sympy.Rational(1, 2), sympy.Rational(1, 2)], dtype=object)
+        trapezoid = lmm.LinearMultistepMethod(alpha, beta)
+        num = trapezoid.__num__()
+        self.assertEqual(num.beta.dtype, np.float64)
+        np.testing.assert_array_equal(num.beta, [0.5, 0.5])
+
+    def test_tsrk_without_Ahat_and_bhat(self):
+        import sympy
+        from nodepy import tsrk
+        half = sympy.Rational(1, 2)
+        method = tsrk.TwoStepRungeKuttaMethod(
+            d=np.array([0, 0], dtype=object), theta=half,
+            A=np.array([[0, 0], [half, 0]], dtype=object),
+            b=np.array([half, half], dtype=object))
+        num = method.__num__()
+        self.assertIsNone(num.Ahat)
+        self.assertIsNone(num.bhat)
+        for name in ['A', 'b', 'd', 'theta']:
+            self.assertEqual(np.asarray(getattr(num, name)).dtype, np.float64, msg=name)
+
+    def test_symbolic_coefficients_raise(self):
+        import sympy
+        x = sympy.Symbol('x')
+        method = rk.ExplicitRungeKuttaMethod(
+            A=np.array([[0, 0], [x, 0]], dtype=object),
+            b=np.array([1 - 1/(2*x), 1/(2*x)], dtype=object))
+        with self.assertRaises(TypeError):
+            method.__num__()
+
+
 class IVPTest(ut.TestCase):
 
     def test_vdp_has_no_exact_solution(self):

@@ -81,9 +81,9 @@ class LinearMultistepMethod(GeneralLinearMethod):
         worrying about the representation of the method.
         """
         numself = copy.deepcopy(self)
-        if self.alpha.dtype==object:
-            numself.alpha=np.array(self.alpha,dtype=np.float64)
-            numself.beta=np.array(self.beta,dtype=np.float64)
+        if snp.is_exact(self.alpha, self.beta):
+            numself.alpha=snp.to_float(self.alpha)
+            numself.beta=snp.to_float(self.beta)
         return numself
 
 
@@ -229,7 +229,7 @@ class LinearMultistepMethod(GeneralLinearMethod):
         ratios = [-self.alpha[j]/self.beta[j]
                   for j in range(len(self.alpha)-1) if self.beta[j]!=0]
         if len(ratios) == 0:
-            return sympy.oo if self.alpha.dtype == object else np.inf
+            return sympy.oo if snp.is_exact(self.alpha, self.beta) else np.inf
         return min(ratios)
 
     def plot_stability_region(self,N=100,bounds=None,color='r',filled=True, alpha=1.,
@@ -443,10 +443,10 @@ class AdditiveLinearMultistepMethod(GeneralLinearMethod):
         worrying about the representation of the method.
         """
         numself = copy.deepcopy(self)
-        if self.alpha.dtype == object:
-            numself.alpha = np.array(self.alpha, dtype=np.float64)
-            numself.beta  = np.array(self.beta, dtype=np.float64)
-            numself.gamma = np.array(self.gamma, dtype=np.float64)
+        if snp.is_exact(self.alpha, self.beta, self.gamma):
+            numself.alpha = snp.to_float(self.alpha)
+            numself.beta  = snp.to_float(self.beta)
+            numself.gamma = snp.to_float(self.gamma)
         return numself
 
     def order(self,tol=1.e-10):

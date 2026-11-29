@@ -110,7 +110,7 @@ class RungeKuttaMethod(GeneralLinearMethod):
 
         if alpha is None and beta is None:
             s = A.shape[0]
-            if A.dtype == object:
+            if snp.is_exact(A):
                 alpha = snp.normalize(np.zeros((s+1,s),dtype=object))
                 beta = snp.normalize(np.zeros((s+1,s),dtype=object))
             else:
@@ -183,12 +183,12 @@ class RungeKuttaMethod(GeneralLinearMethod):
         """
         import copy
         numself = copy.deepcopy(self)
-        if self.A.dtype == object or self.b.dtype == object:
-            numself.A=np.array(self.A,dtype=np.float64)
-            numself.b=np.array(self.b,dtype=np.float64)
-            numself.c=np.array(self.c,dtype=np.float64)
-            numself.alpha=np.array(self.alpha,dtype=np.float64)
-            numself.beta=np.array(self.beta,dtype=np.float64)
+        if snp.is_exact(self.A, self.b, self.c, self.alpha, self.beta):
+            numself.A=snp.to_float(self.A)
+            numself.b=snp.to_float(self.b)
+            numself.c=snp.to_float(self.c)
+            numself.alpha=snp.to_float(self.alpha)
+            numself.beta=snp.to_float(self.beta)
         return numself
 
     def latex(self):
@@ -352,7 +352,7 @@ class RungeKuttaMethod(GeneralLinearMethod):
                 but with everything divided by two.
                 The b_2 matrix block consists of m_1 (row) copies of b_2.
         """
-        if self.A.dtype == object:
+        if snp.is_exact(self.A):
             from sympy import Rational
             one = Rational(1,1)
             return compose(self,RK2,one,one)
@@ -525,7 +525,7 @@ class RungeKuttaMethod(GeneralLinearMethod):
         """
         from sympy import Rational, simplify
         phi = _elementary_weight_value(tree, self.A, self.b, self.c)
-        if _is_exact(self.A, self.b, self.c):
+        if snp.is_exact(self.A, self.b, self.c):
             return simplify(phi - Rational(1, tree.density())) / tree.symmetry()
         else:
             return (phi - 1.0/int(tree.density())) / int(tree.symmetry())
@@ -570,17 +570,12 @@ class RungeKuttaMethod(GeneralLinearMethod):
         tau_1 = self.error_coeffs(q+1)
         tau_2 = self.error_coeffs(q+2)
 
-        # The maxima are found by comparing floating-point values because
-        # SymPy cannot always decide inequalities between exact expressions.
-        def max_abs(values):
-            return max([abs(v) for v in values], key=float)
-
         A_qp1     = snp.norm(tau_1)
-        A_qp1_max = max_abs(tau_1)
+        A_qp1_max = snp.max_abs(tau_1)
         A_qp2     = snp.norm(tau_2)
-        A_qp2_max = max_abs(tau_2)
+        A_qp2_max = snp.max_abs(tau_2)
 
-        D = max_abs(np.concatenate([np.ravel(self.A), self.b, self.c]))
+        D = snp.max_abs(np.concatenate([np.ravel(self.A), self.b, self.c]))
         return A_qp1, A_qp1_max, A_qp2, A_qp2_max, D
 
 
@@ -1138,7 +1133,7 @@ class RungeKuttaMethod(GeneralLinearMethod):
             See :cite:`kraaijevanger1991`.
         """
         s=len(self)
-        K=np.vstack([self.A.astype(float),self.b.astype(float)])
+        K=np.vstack([snp.to_float(self.A),snp.to_float(self.b)])
         K=np.hstack([K,np.zeros([s+1,1])])
         X=np.eye(s+1)+r*K
         if abs(np.linalg.det(X))<tol: return 0
@@ -1351,7 +1346,7 @@ class RungeKuttaMethod(GeneralLinearMethod):
             aup, aum = sign_split(alpha_up)
             adp, adm = sign_split(alpha_down)
 
-            G = np.linalg.inv(I + 2*(aum.astype(float) + adm.astype(float)))
+            G = np.linalg.inv(I + 2*(snp.to_float(aum) + snp.to_float(adm)))
             alpha_up = np.dot(G,aup+adm)
             alpha_down = np.dot(G,aum+adp)
             gamma = np.dot(G,gamma)
@@ -1721,9 +1716,8 @@ class ExplicitRungeKuttaMethod(RungeKuttaMethod):
 
         p,q = self.stability_function(use_butcher=use_butcher,formula=formula)
         # Convert coefficients to floats for speed
-        if p.coeffs.dtype=='object':
-            p = np.poly1d([float(c) for c in p.coeffs])
-            q = np.poly1d([float(c) for c in q.coeffs])
+        p = snp.to_float_poly1d(p)
+        q = snp.to_float_poly1d(q)
 
         stable = lambda z : np.abs(p(z)/q(z))<=1.0
         bounds = find_plot_bounds(stable,guess=(-10,1,-5,5))
@@ -1739,7 +1733,7 @@ class ExplicitRungeKuttaMethod(RungeKuttaMethod):
         th_vals = np.zeros((len(theta), N, N), dtype=np.complex64)
 
         for j in range(len(theta)):
-            thetaj = np.poly1d([float(c) for c in theta[j].coeffs])
+            thetaj = snp.to_float_poly1d(theta[j])
             th_vals[j,...] = thetaj(Z)
         th_max = np.max(np.abs(th_vals),axis=0)
 
@@ -1783,9 +1777,8 @@ class ExplicitRungeKuttaMethod(RungeKuttaMethod):
 
         p,q = self.stability_function(use_butcher=use_butcher,formula=formula)
         # Convert coefficients to floats for speed
-        if p.coeffs.dtype=='object':
-            p = np.poly1d([float(c) for c in p.coeffs])
-            q = np.poly1d([float(c) for c in q.coeffs])
+        p = snp.to_float_poly1d(p)
+        q = snp.to_float_poly1d(q)
 
         stable = lambda z : np.abs(p(z)/q(z))<=1.0
         bounds = find_plot_bounds(stable,guess=(-10,1,-5,5))
@@ -1807,7 +1800,7 @@ class ExplicitRungeKuttaMethod(RungeKuttaMethod):
         maxamp = 0.
         maxamp_origin = 0.
         for thetaj in theta:
-            thetaj = np.poly1d([float(c) for c in thetaj.coeffs])
+            thetaj = snp.to_float_poly1d(thetaj)
             maxamp = max(maxamp, np.max(np.abs(thetaj(Z_stable))))
             maxamp_origin = max(maxamp_origin, np.abs(thetaj(0.)))
 
@@ -1981,10 +1974,10 @@ class ExplicitRungeKuttaPair(ExplicitRungeKuttaMethod):
         worrying about the representation of the method.
         """
         numself = super(ExplicitRungeKuttaPair,self).__num__()
-        numself.bhat=np.array(self.bhat,dtype=np.float64)
+        numself.bhat=snp.to_float(self.bhat)
         if self.alphahat is not None:
-            numself.alphahat=np.array(self.alphahat,dtype=np.float64)
-            numself.betahat=np.array(self.betahat,dtype=np.float64)
+            numself.alphahat=snp.to_float(self.alphahat)
+            numself.betahat=snp.to_float(self.betahat)
         return numself
 
     def __str__(self):
@@ -2106,18 +2099,18 @@ class ExplicitRungeKuttaPair(ExplicitRungeKuttaMethod):
         A_pp2_hat = snp.norm(tau_pp2_hat)
         A_pp2     = snp.norm(tau_pp2)
 
-        A_pp1_hat_max = max([abs(tau) for tau in tau_pp1_hat])
-        A_pp2_hat_max = max([abs(tau) for tau in tau_pp2_hat])
-        A_pp2_max     = max([abs(tau) for tau in tau_pp2])
+        A_pp1_hat_max = snp.max_abs(tau_pp1_hat)
+        A_pp2_hat_max = snp.max_abs(tau_pp2_hat)
+        A_pp2_max     = snp.max_abs(tau_pp2)
 
         B_pp2     = A_pp2_hat     / A_pp1_hat
         B_pp2_max = A_pp2_hat_max / A_pp1_hat_max
 
         tau2diff = np.array(tau_pp2_hat) - np.array(tau_pp2)
         C_pp2     = snp.norm(tau2diff) / A_pp1_hat
-        C_pp2_max = max([abs(tau) for tau in tau2diff])/A_pp1_hat_max
+        C_pp2_max = snp.max_abs(tau2diff)/A_pp1_hat_max
 
-        D = max(np.max(self.A), np.max(self.b), np.max(self.bhat), np.max(self.c))
+        D = snp.maximum(np.concatenate([np.ravel(self.A), self.b, self.bhat, self.c]))
 
         E_pp2     = A_pp2     / A_pp1_hat
         E_pp2_max = A_pp2_max / A_pp1_hat_max
@@ -2432,10 +2425,6 @@ class ExplicitRungeKuttaPair(ExplicitRungeKuttaMethod):
 # is Phi(t) = 1/gamma(t).  The functions below evaluate these directly,
 # for floating-point or exact (SymPy) coefficients.
 
-def _is_exact(*arrays):
-    return any(np.asarray(x).dtype == object for x in arrays)
-
-
 def _expand(v):
     "Expand each SymPy entry of the array *v*."
     return np.array([sympy.expand(x) for x in v], dtype=object)
@@ -2443,7 +2432,7 @@ def _expand(v):
 
 def _stage_vector(tree, A, c):
     r"""The stage vector `g(t)` of a :class:`RootedTree` *t*."""
-    exact = _is_exact(A, c)
+    exact = snp.is_exact(A, c)
     nleaves, subtrees = tree._parse_subtrees()
     if nleaves > 0:
         g = c**nleaves
@@ -2470,7 +2459,7 @@ def _order_condition_residuals_by_order(A, b, c):
     all larger trees containing it as a subtree.
     """
     import nodepy.rooted_trees as rt
-    exact = _is_exact(A, b, c)
+    exact = snp.is_exact(A, b, c)
     one = sympy.Integer(1) if exact else 1.
     # With exact coefficients, expanding the intermediate vectors keeps the
     # expressions small (e.g. a + b*sqrt(15)), which makes later
@@ -4397,8 +4386,8 @@ def _stability_function(alpha,beta,explicit,m,formula,mode='exact'):
         # characteristic polynomial function
         # This is always fast, so no need for alternative
         # formulas
-        p1 = np.poly(beta[:-1,:].astype(float)-np.tile(beta[-1,:].astype(float),(s,1)))
-        q1 = np.poly(beta[:-1,:].astype(float))
+        p1 = np.poly(snp.to_float(beta[:-1,:])-np.tile(snp.to_float(beta[-1,:]),(s,1)))
+        q1 = np.poly(snp.to_float(beta[:-1,:]))
         p = np.poly1d(p1[::-1])    # Numerator
         q = np.poly1d(q1[::-1])    # Denominator
 

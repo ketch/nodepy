@@ -169,8 +169,8 @@ class DownwindRungeKuttaMethod(GeneralLinearMethod):
 
         """
         m=len(self)
-        K  =np.hstack([np.vstack([self.A  ,self.b ]),np.zeros([m+1,1])]).astype(np.float64)
-        Kt =np.hstack([np.vstack([self.At ,self.bt]),np.zeros([m+1,1])]).astype(np.float64)
+        K  =snp.to_float(np.hstack([np.vstack([self.A  ,self.b ]),np.zeros([m+1,1])]))
+        Kt =snp.to_float(np.hstack([np.vstack([self.At ,self.bt]),np.zeros([m+1,1])]))
         X=np.eye(len(self)+1) + r*(K+Kt)
         beta =r*np.linalg.solve(X, K)
         betat=r*np.linalg.solve(X, Kt)

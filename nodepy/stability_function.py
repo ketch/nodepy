@@ -173,10 +173,8 @@ def plot_stability_region(p,q,N=200,color='r',filled=True,bounds=None,
     import matplotlib.pyplot as plt
 
     # Convert coefficients to floats for speed
-    if p.coeffs.dtype=='object':
-        p = np.poly1d([float(c) for c in p.coeffs])
-    if q.coeffs.dtype=='object':
-        q = np.poly1d([float(c) for c in q.coeffs])
+    p = snp.to_float_poly1d(p)
+    q = snp.to_float_poly1d(q)
 
     if bounds is None:
         from nodepy.utils import find_plot_bounds
@@ -234,10 +232,8 @@ def plot_order_star(p,q,N=200,bounds=(-5,5,-5,5), plotroots=False,
             - color   -- color to use for this plot
     """
     # Convert coefficients to floats for speed
-    if p.coeffs.dtype=='object':
-        p = np.poly1d([float(c) for c in p.coeffs])
-    if q.coeffs.dtype=='object':
-        q = np.poly1d([float(c) for c in q.coeffs])
+    p = snp.to_float_poly1d(p)
+    q = snp.to_float_poly1d(q)
 
 
     import matplotlib.pyplot as plt
