@@ -2,7 +2,7 @@
 NodePy (Numerical ODE solvers in Python) is...
 """
 
-__version__="1.1.1"
+__version__="1.2.0"
 
 import nodepy.runge_kutta_method as rk
 import nodepy.twostep_runge_kutta_method as tsrk
