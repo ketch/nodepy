@@ -2077,6 +2077,9 @@ class ExplicitRungeKuttaPair(ExplicitRungeKuttaMethod):
             (or embedded) method, as computed by :meth:`order` with
             tolerance `tol`.
 
+            The eleventh value, `D`, is the largest (in magnitude) coefficient
+            in the Butcher arrays `A`, `b`, `\hat{b}` and `c`.
+
             **Example**::
 
                 >>> from nodepy import rk
@@ -2110,7 +2113,7 @@ class ExplicitRungeKuttaPair(ExplicitRungeKuttaMethod):
         C_pp2     = snp.norm(tau2diff) / A_pp1_hat
         C_pp2_max = snp.max_abs(tau2diff)/A_pp1_hat_max
 
-        D = snp.maximum(np.concatenate([np.ravel(self.A), self.b, self.bhat, self.c]))
+        D = snp.max_abs(np.concatenate([np.ravel(self.A), self.b, self.bhat, self.c]))
 
         E_pp2     = A_pp2     / A_pp1_hat
         E_pp2_max = A_pp2_max / A_pp1_hat_max

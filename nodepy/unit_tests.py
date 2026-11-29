@@ -313,6 +313,19 @@ class ExactFloatConversionTest(ut.TestCase):
             method.__num__()
 
 
+class PairErrorMetricsTest(ut.TestCase):
+
+    def test_D_is_largest_coefficient_in_magnitude(self):
+        # Tsit5 has a negative coefficient whose magnitude exceeds its
+        # largest positive coefficient.
+        tsit5 = rk.loadRKM('Tsit5')
+        coeffs = np.concatenate([np.ravel(tsit5.A), tsit5.b, tsit5.bhat, tsit5.c])
+        self.assertGreater(np.max(np.abs(coeffs)), np.max(coeffs))
+        D = tsit5.error_metrics()[10]
+        self.assertEqual(D, np.max(np.abs(coeffs)))
+        self.assertAlmostEqual(D, 12.92096931784711, 12)
+
+
 class IVPTest(ut.TestCase):
 
     def test_vdp_has_no_exact_solution(self):
