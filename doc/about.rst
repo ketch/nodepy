@@ -9,9 +9,39 @@ and Yiannis Hadjimichael.
 Citing
 ======
 
-If you use NodePy in work that is published, please cite
+If you use NodePy in work that is published, please cite both the software
+and the paper describing it in the Journal of Open Source Software (JOSS).
 
-  David I. Ketcheson, NodePy Software <version number>
+The software:
+
+  David I. Ketcheson, NodePy Software <version number>,
+  http://github.com/ketch/nodepy/.
+
+Please insert the version number that you used.
+
+The JOSS paper:
+
+  David I. Ketcheson, Hendrik Ranocha, Matteo Parsani, Umair bin Waheed, and
+  Yiannis Hadjimichael.  NodePy: A package for the analysis of numerical ODE
+  solvers.  Journal of Open Source Software, 5(55), 2515 (2020).
+  https://doi.org/10.21105/joss.02515
+
+BibTeX entry for the JOSS paper:
+
+.. code-block:: bibtex
+
+  @article{ketcheson2020nodepy,
+    title={{NodePy}: {A} package for the analysis of numerical {ODE} solvers},
+    author={Ketcheson, David I. and Ranocha, Hendrik and Parsani, Matteo and
+            bin Waheed, Umair and Hadjimichael, Yiannis},
+    journal={Journal of Open Source Software},
+    year={2020},
+    volume={5},
+    number={55},
+    pages={2515},
+    publisher={The Open Journal},
+    doi={10.21105/joss.02515}
+  }
 
 Contributing
 ============
