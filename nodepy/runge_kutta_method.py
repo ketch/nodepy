@@ -553,19 +553,20 @@ class RungeKuttaMethod(GeneralLinearMethod):
             * `A^{q+2}_{max}`: Max-norm of the vector of next order error coefficients
             * `D`: The largest (in magnitude) coefficient in the Butcher array
 
+            If `q` is not given, it is set to the order of the method,
+            as computed by :meth:`order` with tolerance `tol`.
+
             **Examples**::
 
                 >>> from nodepy import rk
                 >>> rk4 = rk.loadRKM('RK44')
                 >>> rk4.error_metrics()
-                main method has order 4
                 (sqrt(1745)/2880, 1/120, sqrt(8531)/5760, 1/144, 1)
 
             **Reference**: :cite:`kennedy2000`
         """
         if q is None:
             q = self.order(tol=tol)
-            print('main method has order {}'.format(q))
         tau_1 = self.error_coeffs(q+1)
         tau_2 = self.error_coeffs(q+2)
 
@@ -2079,21 +2080,21 @@ class ExplicitRungeKuttaPair(ExplicitRungeKuttaMethod):
         r"""Return full set of error metrics for an embedded RK pair.
             See :cite:`kennedy2000` p. 181
 
+            If `q` (or `p`) is not given, it is set to the order of the main
+            (or embedded) method, as computed by :meth:`order` with
+            tolerance `tol`.
+
             **Example**::
 
                 >>> from nodepy import rk
                 >>> bs5 = rk.loadRKM('BS5')
                 >>> bs5.error_metrics()
-                main method has order 5
-                embedded method has order 4
                 (43*sqrt(83011)/558835200, 43/3386880, sqrt(29695176594765489880490334265)/810521680634265600, 1451/15966720, sqrt(870269901055795)/277898765760, 10147/131580855, sqrt(51577359825120524319571156056057595)/219308015066060340, 26201089/40912704, sqrt(5250600078722255566247933273951710555)/2193080150660603400, 305343067/400035328, 482048/414219, 5987277*sqrt(72241974756542598745)/243675572295622600, 5987277/36366848)
         """
         if q is None:
             q = self.order(tol=tol)
-            print('main method has order {}'.format(q))
         if p is None:
             p = self.embedded_method.order(tol=tol)
-            print('embedded method has order {}'.format(p))
 
         A_qp1, A_qp1_max, A_qp2, A_qp2_max, D = self.main_method.error_metrics(q)
 
