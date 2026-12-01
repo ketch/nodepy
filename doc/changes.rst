@@ -13,14 +13,25 @@ Changes that can affect results or existing code
   For example, RK44 gave 0.0003 instead of 2.83 with ``mode='float'``,
   Tsit5 gave 0 instead of 0.478, and GL3 gave 0 instead of infinity.  For
   methods with many stages (such as ``SSPRK3(64)``) the result was
-  inaccurate in both modes.  The function now forms the relevant
-  polynomial exactly, ignores coefficients at the rounding-error level
-  near its root at 0, and locates the end of the interval by bisection.
+  inaccurate in both modes.  The function now forms
+  `|P(iy)|^2-|Q(iy)|^2` exactly as a polynomial in `y^2` and finds where it
+  first changes sign by exact real-root isolation, without any tolerance.
+  For floating-point coefficients, the coefficients that vanish because
+  `R(z)` approximates `\exp(z)` to order `p` are set to zero; `p` is the
+  new argument *order*, which defaults to the method's
+  ``linear_order()``.
 - In exact mode, ``imaginary_stability_interval`` is much faster; for
   ``SSPRK3(25)`` it takes a fraction of a second instead of many minutes.
-- The *eps* argument of ``imaginary_stability_interval`` is replaced by
-  *tol*, a relative tolerance below which coefficients are treated as
-  rounding errors.
+- The *eps* argument of ``imaginary_stability_interval`` has been removed.
+  ``stability_function.imaginary_stability_interval(p, q)`` requires
+  *order* when *p* or *q* has floating-point coefficients.
+
+New features
+------------
+- ``RungeKuttaMethod.linear_order`` returns the order of accuracy for
+  linear constant-coefficient problems, i.e. the largest `p` with
+  `R(z) = \exp(z) + O(z^{p+1})`.  It can exceed the classical order; for
+  example, NSSP32 has order 2 and linear order 3.
 
 What's new in version 1.2
 =========================

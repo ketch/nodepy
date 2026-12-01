@@ -685,6 +685,88 @@ class RungeKuttaMethod(GeneralLinearMethod):
             if q == p:
                 return z
 
+    def linear_order(self,tol=1.e-13,mode='float'):
+        r"""
+            The linear order of a Runge-Kutta method: its order of accuracy
+            for linear constant-coefficient problems `u'=\lambda u`.  This is
+            the largest `p` such that the stability function satisfies
+            `R(z) = \exp(z) + O(z^{p+1})`, or equivalently such that
+
+            $$b^T A^{j-1} e = \frac{1}{j!} \quad \text{for } j = 1, \dots, p,$$
+
+            where `e` is the vector of ones.  The linear order is at least
+            the classical order (:meth:`order`) and can be larger.
+
+            **Examples**::
+
+                >>> from nodepy import rk
+                >>> rk.loadRKM('RK44').linear_order()
+                4
+                >>> rk.loadRKM('GL3').linear_order(mode='exact')
+                6
+                >>> rk.loadRKM('Heun22').linear_order()
+                2
+
+            *mode == 'float'*: **(default)**
+                Check that the conditions hold to within *tol*, as in
+                :meth:`order`.  Coefficients given to about 16 significant
+                digits typically satisfy the conditions only to about
+                `10^{-15}`.
+
+            *mode == 'exact'*:
+                Check that the conditions hold exactly.  Raises ValueError if
+                the coefficients are floating-point numbers, or if SymPy
+                cannot decide whether a residual is zero.
+
+            The stability function of an `s`-stage method is a ratio of
+            polynomials of degree at most `s`, so the linear order is at
+            most `2s`, and at most the degree of the stability polynomial
+            for an explicit method.  Only those conditions are checked.
+        """
+        from sympy import factorial, Rational
+        if mode=='float':
+            method = self.__num__()
+            A = np.array(method.A, dtype=np.float64)
+            b = np.array(method.b, dtype=np.float64)
+            def holds(j, r):
+                return abs(r) <= tol
+        elif mode=='exact':
+            if not snp.is_exact(self.A, self.b):
+                raise ValueError("mode='exact' requires exact coefficients; this "
+                                 "method has floating-point coefficients, which "
+                                 "satisfy the conditions only approximately.")
+            A, b = self.A, self.b
+            def holds(j, r):
+                zero = sympy.simplify(r)
+                if zero == 0:
+                    return True
+                decided = zero.equals(0)
+                if decided is None:
+                    raise ValueError('Cannot decide whether the linear order '
+                                     'condition of order {} holds.'.format(j))
+                return decided
+        else:
+            raise ValueError("Unrecognized mode '{}'; use 'float' or 'exact'.".format(mode))
+
+        if self.is_explicit():
+            # The degree of the stability polynomial
+            if hasattr(self, 'num_seq_dep_stages'):
+                max_order = self.num_seq_dep_stages()
+            else:
+                max_order = len(self)
+        else:
+            max_order = 2*len(self)
+        v = np.ones(len(self), dtype=A.dtype)     # A^{j-1} e
+        for j in range(1, max_order+1):
+            if mode == 'float':
+                r = float(np.dot(b, v)) - 1./float(factorial(j))
+            else:
+                r = np.dot(b, v) - Rational(1, factorial(j))
+            if not holds(j, r):
+                return j-1
+            v = np.dot(A, v)
+        return max_order
+
     def effective_order(self,tol=1.e-14):
         """
             Returns the effective order of a Runge-Kutta method.
