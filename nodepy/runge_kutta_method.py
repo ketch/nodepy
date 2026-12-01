@@ -711,7 +711,11 @@ class RungeKuttaMethod(GeneralLinearMethod):
                 Check that the conditions hold to within *tol*, as in
                 :meth:`order`.  Coefficients given to about 16 significant
                 digits typically satisfy the conditions only to about
-                `10^{-15}`.
+                `10^{-15}`, but rounding errors can be larger when the
+                coefficients are large: for ``extrap(10)``, whose weights
+                reach about 1664, the first condition holds only to about
+                `10^{-13}`, and the default *tol* gives linear order 0 (with
+                a warning) instead of 10.
 
             *mode == 'exact'*:
                 Check that the conditions hold exactly.  Raises ValueError if
@@ -763,6 +767,9 @@ class RungeKuttaMethod(GeneralLinearMethod):
             else:
                 r = np.dot(b, v) - Rational(1, factorial(j))
             if not holds(j, r):
+                if mode == 'float' and j == 1:
+                    warnings.warn('Apparent linear order is 0; this may be due to round-off.  '
+                                  'Try linear_order(mode="exact") or increase tol.', stacklevel=2)
                 return j-1
             v = np.dot(A, v)
         return max_order
