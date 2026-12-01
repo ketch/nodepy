@@ -222,6 +222,39 @@ class LowStorageTest(ut.TestCase):
 # Regression tests for method properties
 #=====================================================
 
+class LinearOrderTest(ut.TestCase):
+
+    def test_both_modes(self):
+        cases = [('RK44', 4), ('Heun22', 2), ('SSP104', 4), ('GL3', 6),
+                 ('RadauIIA3', 5), ('SDIRK34', 4)]
+        for name, p in cases:
+            method = rk.loadRKM(name)
+            self.assertEqual(method.linear_order(), p, msg=name)
+            self.assertEqual(method.linear_order(mode='exact'), p, msg=name)
+
+    def test_linear_order_can_exceed_order(self):
+        method = rk.loadRKM('NSSP32')
+        self.assertEqual(method.order(), 2)
+        self.assertEqual(method.linear_order(), 3)
+        self.assertEqual(method.linear_order(mode='exact'), 3)
+
+    def test_many_stages(self):
+        self.assertEqual(rk.SSPRK3(64).linear_order(), 3)
+        self.assertEqual(rk.SSPRK2(8).linear_order(mode='exact'), 2)
+
+    def test_floating_point_coefficients(self):
+        # Tsit5's coefficients are stored as floats: they satisfy the
+        # conditions only approximately, so exact mode refuses them.
+        method = rk.loadRKM('Tsit5')
+        self.assertEqual(method.linear_order(), 5)
+        with self.assertRaises(ValueError):
+            method.linear_order(mode='exact')
+
+    def test_unknown_mode(self):
+        with self.assertRaises(ValueError):
+            rk.loadRKM('RK44').linear_order(mode='approximate')
+
+
 class RKPropertiesTest(ut.TestCase):
 
     def test_error_coefficient(self):

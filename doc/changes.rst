@@ -1,6 +1,16 @@
 
 .. _changes:
 
+Changes since version 1.2.0
+===========================
+
+New features
+------------
+- ``RungeKuttaMethod.linear_order`` returns the order of accuracy for
+  linear constant-coefficient problems, i.e. the largest `p` with
+  `R(z) = \exp(z) + O(z^{p+1})`.  It can exceed the classical order; for
+  example, NSSP32 has order 2 and linear order 3.
+
 What's new in version 1.2
 =========================
 
