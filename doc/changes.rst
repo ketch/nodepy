@@ -2,7 +2,8 @@
 .. _changes:
 
 Changes since version 1.2.0
-====================
+===========================
+
 Changes that can affect results or existing code
 ------------------------------------------------
 - ``imaginary_stability_interval`` gave wrong results, usually a spurious
@@ -24,7 +25,6 @@ Changes that can affect results or existing code
 - The *eps* argument of ``imaginary_stability_interval`` has been removed.
   ``stability_function.imaginary_stability_interval(p, q)`` requires
   *order* when *p* or *q* has floating-point coefficients.
-=======
 - Coefficients that are published as rational numbers but only
   approximate the coefficients of a method (so that they do not satisfy
   the order conditions exactly) are now stored as floating-point numbers;
