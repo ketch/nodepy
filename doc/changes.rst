@@ -2,8 +2,7 @@
 .. _changes:
 
 Changes since version 1.2.0
-===========================
-
+====================
 Changes that can affect results or existing code
 ------------------------------------------------
 - ``imaginary_stability_interval`` gave wrong results, usually a spurious
@@ -25,6 +24,19 @@ Changes that can affect results or existing code
 - The *eps* argument of ``imaginary_stability_interval`` has been removed.
   ``stability_function.imaginary_stability_interval(p, q)`` requires
   *order* when *p* or *q* has floating-point coefficients.
+=======
+- Coefficients that are published as rational numbers but only
+  approximate the coefficients of a method (so that they do not satisfy
+  the order conditions exactly) are now stored as floating-point numbers;
+  see ``loadRKM``.  This affects CMR6, whose weights ``b`` and ``bhat``
+  were exact while ``A`` was already floating point, and the 2R/3R methods
+  of Kennedy, Carpenter and Lewis in ``load_low_storage`` (RK34[2R]C,
+  RK45[2R]C, RK45[3R]C, RK58[3R]C, RK59[2R]S).
+- ``shu_osher_to_butcher`` returns float64 arrays when *alpha* or *beta*
+  contains floating-point numbers, instead of arrays of SymPy Floats with
+  dtype object.  The values are the correctly rounded results of an exact
+  solve.  This affects methods defined by floating-point Shu-Osher arrays,
+  such as SSP22star, SSP63 and RK45[2N].
 
 New features
 ------------

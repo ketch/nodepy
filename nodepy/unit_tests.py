@@ -249,9 +249,14 @@ class LinearOrderTest(ut.TestCase):
         self.assertEqual(method.linear_order(), 5)
         with self.assertRaises(ValueError):
             method.linear_order(mode='exact')
-        # CMR6 stores SymPy Floats in an array with dtype object.
-        method = rk.loadRKM('CMR6')
-        self.assertEqual(method.linear_order(), 6)
+        # Mixing exact and floating-point values in one array gives an
+        # array with dtype object that holds SymPy Floats; snp.is_exact
+        # reports it as exact, but exact mode must refuse it.
+        import sympy
+        A = np.array([[0, 0], [sympy.Rational(2, 3), 0]], dtype=object)
+        b = np.array([0.25, sympy.Rational(3, 4)], dtype=object)
+        method = rk.ExplicitRungeKuttaMethod(A, b)
+        self.assertEqual(method.linear_order(), 2)
         with self.assertRaises(ValueError):
             method.linear_order(mode='exact')
 
@@ -267,6 +272,54 @@ class LinearOrderTest(ut.TestCase):
             warnings.simplefilter('always')
             self.assertEqual(method.linear_order(), 0)
         self.assertTrue(any('round-off' in str(x.message) for x in w))
+
+
+class CoefficientStorageTest(ut.TestCase):
+    """
+    Coefficients that are known exactly are stored exactly; all others,
+    including rational approximations, are stored as float64.
+    """
+
+    def test_rational_approximations_are_floats(self):
+        from nodepy import lsrk
+        cmr6 = rk.loadRKM('CMR6')
+        for x in (cmr6.A, cmr6.b, cmr6.bhat):
+            self.assertEqual(x.dtype, np.float64)
+        self.assertEqual(cmr6.linear_order(), 6)
+        methods = lsrk.load_low_storage()
+        for name in ['RK34[2R]C', 'RK45[2R]C', 'RK45[3R]C', 'RK58[3R]C', 'RK59[2R]S']:
+            for x in (methods[name].A, methods[name].b, methods[name].bhat):
+                self.assertEqual(x.dtype, np.float64, msg=name)
+
+    def test_shu_osher_to_butcher_with_floats(self):
+        from nodepy import snp
+        ssp63 = rk.loadRKM('SSP63')
+        self.assertEqual(ssp63.A.dtype, np.float64)
+        self.assertEqual(ssp63.b.dtype, np.float64)
+        # Agrees with a floating-point solve to within rounding
+        s = len(ssp63)
+        K = np.linalg.solve(np.eye(s+1) - np.hstack([ssp63.alpha, np.zeros((s+1, 1))]),
+                            np.hstack([ssp63.beta, np.zeros((s+1, 1))]))
+        self.assertLess(np.max(np.abs(np.vstack([ssp63.A, ssp63.b]) - K[:, :s])), 1.e-15)
+        # Exact Shu-Osher arrays still give exact Butcher arrays
+        ssp3 = rk.SSPRK3(4)
+        self.assertTrue(snp.is_exact(ssp3.A, ssp3.b))
+        self.assertFalse(snp.has_floats(ssp3.A, ssp3.b))
+
+    def test_shu_osher_to_butcher_rounds_once(self):
+        # b_1 = alpha_21*beta_10 + beta_20.  Evaluated in floating point
+        # this gives 0.46370200000000006; the exact value for the given
+        # floating-point inputs rounds to 0.463702.
+        from fractions import Fraction
+        from nodepy.runge_kutta_method import shu_osher_to_butcher
+        a21, b10, b20 = 0.453, 0.134, 0.403
+        alpha = np.array([[0., 0.], [1., 0.], [1-a21, a21]])
+        beta = np.array([[0., 0.], [b10, 0.], [b20, 0.7]])
+        A, b = shu_osher_to_butcher(alpha, beta)
+        self.assertEqual(A.dtype, np.float64)
+        self.assertNotEqual(a21*b10 + b20, 0.463702)
+        self.assertEqual(b[0], float(Fraction(a21)*Fraction(b10) + Fraction(b20)))
+        self.assertEqual(b[0], 0.463702)
 
 
 class RKPropertiesTest(ut.TestCase):
