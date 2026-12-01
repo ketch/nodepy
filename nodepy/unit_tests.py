@@ -313,14 +313,16 @@ class RKPropertiesTest(ut.TestCase):
         import numpy as np
         from nodepy import stability_function
         p, q = rk.loadRKM('BE').stability_function(mode='float')
-        self.assertEqual(stability_function.imaginary_stability_interval(p, q), np.inf)
+        self.assertEqual(stability_function.imaginary_stability_interval(p, q, order=1), np.inf)
 
 
 class ImaginaryStabilityIntervalTest(ut.TestCase):
     """
     Regression tests for issue #128: floating-point coefficients gave
     spurious values near 0.  The reference values were checked by
-    evaluating |R(iy)| in 60-digit arithmetic.
+    evaluating |R(iy)| in 60-digit arithmetic.  The many-stage test uses
+    6 places because floating-point stability polynomials of methods with
+    many stages differ from the exact ones by more than rounding.
     """
 
     def _both_modes(self, method):
@@ -358,10 +360,42 @@ class ImaginaryStabilityIntervalTest(ut.TestCase):
         import numpy as np
         from nodepy import stability_function
         for name in ['GL3', 'RadauIIA3', 'SDIRK34']:
-            for mode in ('exact', 'float'):
-                p, q = rk.loadRKM(name).stability_function(mode=mode)
-                self.assertEqual(stability_function.imaginary_stability_interval(p, q),
-                                 np.inf, msg=name)
+            method = rk.loadRKM(name)
+            p, q = method.stability_function(mode='exact')
+            self.assertEqual(stability_function.imaginary_stability_interval(p, q),
+                             np.inf, msg=name)
+            p, q = method.stability_function(mode='float')
+            self.assertEqual(stability_function.imaginary_stability_interval(
+                p, q, order=method.linear_order()), np.inf, msg=name)
+
+    def test_irrational_coefficients(self):
+        # SSPIRK3(4) has coefficients involving sqrt(15); |R(iy)|^2 - 1 is
+        # about 2.7e-7 at y = 0.1.
+        from nodepy import stability_function
+        p, q = rk.SSPIRK3(4).stability_function()
+        self.assertEqual(stability_function.imaginary_stability_interval(p, q), 0.)
+
+    def test_order_argument(self):
+        from nodepy import stability_function
+        # Floating-point coefficients need the order of approximation.
+        p, q = rk.loadRKM('Tsit5').stability_function(mode='float')
+        with self.assertRaises(ValueError):
+            stability_function.imaginary_stability_interval(p, q)
+        self.assertAlmostEqual(stability_function.imaginary_stability_interval(p, q, order=5),
+                               0.4779788689, 8)
+        # Taken literally (order 0), the result depends on the signs of
+        # rounding errors.  With mode='exact' (SymPy Floats), the term of
+        # |R(iy)|^2 - 1 in y^2 is +1.3e-15, so |R(iy)| > 1 for small y.
+        p, q = rk.loadRKM('Tsit5').stability_function(mode='exact')
+        self.assertEqual(stability_function.imaginary_stability_interval(p, q, order=0), 0.)
+        self.assertAlmostEqual(stability_function.imaginary_stability_interval(p, q, order=5),
+                               0.4779788689, 8)
+        # For exact coefficients, a wrong order is an error.
+        p, q = rk.loadRKM('RK44').stability_function()
+        self.assertAlmostEqual(stability_function.imaginary_stability_interval(p, q, order=4),
+                               2.8284271247, 8)
+        with self.assertRaises(ValueError):
+            stability_function.imaginary_stability_interval(p, q, order=6)
 
 
 class LMMPropertiesTest(ut.TestCase):

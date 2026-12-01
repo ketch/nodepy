@@ -1,3 +1,4 @@
+import numbers
 import warnings
 import numpy as np
 import sympy
@@ -34,82 +35,74 @@ def E_polynomial(p, q=None):
     Epoly = qiy*qmiy - piy*pmiy
     return Epoly
 
-def _log2_abs(c):
-    """log2(|c|) for a nonzero float or exact value, without underflow."""
-    if isinstance(c, sympy.Basic):
-        return float(sympy.log(abs(sympy.N(c)), 2))
-    return float(np.log2(abs(c)))
-
-
-def _imaginary_axis_coefficients(p, q):
-    r"""
-        Return arrays G and B, a scale factor `c`, and the scaled
-        floating-point coefficients of *p* and *q* (in ascending order and
-        of equal length), such that
-
-        $$|P(icy)|^2 - |Q(icy)|^2 = \sum_m G_m y^{2m}$$
-
-        for real `y`, where `P` and `Q` are the polynomials *p* and *q*
-        with real coefficients.  (The odd powers of `y` cancel.)
-        `B_m` is the sum of the magnitudes of the terms that make up
-        `G_m`, so that `|G_m|/B_m` measures the cancellation in `G_m`.
-
-        The scale factor `c` is a power of 2, chosen so that the leading
-        coefficient of the scaled polynomials is close to 1.  Without it,
-        the coefficients of methods with many stages under- or overflow.
-        Scaling by a power of 2 introduces no rounding error.
-
-        `G_m` is computed in exact arithmetic and then rounded to floating
-        point.  Floating-point coefficients of *p* and *q* are converted
-        exactly to fractions first: many of the `G_m` cancel heavily for
-        methods with many stages, so computing them in floating point would
-        make them inaccurate.
+def _exact_number(c):
     """
-    from fractions import Fraction
-
-    pc = list(p.coeffs[::-1])   # Ascending powers
-    qc = list(q.coeffs[::-1])
-
-    # Choose c = 2^e with |lead|*c^deg close to 1 for p or q, whichever
-    # gives the smaller c.
-    exponents = [-_log2_abs(cs[-1])/(len(cs)-1)
-                 for cs in (pc, qc) if len(cs) > 1 and not snp.is_zero(cs[-1])]
-    e = int(round(min(exponents))) if exponents else 0
-    for cs in (pc, qc):
-        for k in range(len(cs)):
-            if isinstance(cs[k], sympy.Basic):
-                cs[k] = cs[k]*sympy.Integer(2)**(e*k)
-            else:
-                cs[k] = np.ldexp(cs[k], e*k)
-
-    n = max(len(pc), len(qc))
-    pc += [0]*(n-len(pc))
-    qc += [0]*(n-len(qc))
-    pf = snp.to_float(pc)
-    qf = snp.to_float(qc)
-    if any(isinstance(x, sympy.Basic) for x in pc+qc):
-        exact = lambda x: x if isinstance(x, sympy.Basic) else sympy.Rational(float(x))
-    else:
-        exact = lambda x: Fraction(float(x))
-    pc = [exact(x) for x in pc]
-    qc = [exact(x) for x in qc]
-
-    G = []
-    B = np.zeros(n)
-    for m in range(n):
-        g = 0
-        for j in range(max(0, 2*m-n+1), min(2*m, n-1)+1):
-            k = 2*m-j
-            # The coefficient of y^(2m) in P(iy)*P(-iy) is the sum of
-            # i^j (-i)^k p_j p_k = (-1)^(m-j) p_j p_k over j+k = 2m.
-            sign = 1 if (m-j) % 2 == 0 else -1
-            g += sign*(pc[j]*pc[k] - qc[j]*qc[k])
-            B[m] += abs(pf[j]*pf[k]) + abs(qf[j]*qf[k])
-        G.append(g)
-    return snp.to_float(G), B, 2.0**e, pf, qf
+    Return (v, exact), where v is the number c as a SymPy number.
+    Floating-point numbers (Python, NumPy or SymPy) are converted exactly to
+    rationals, and *exact* is False for them; it is True for integers and
+    for exact SymPy numbers, which are returned unchanged.
+    """
+    if isinstance(c, sympy.Basic):
+        if c.free_symbols:
+            raise TypeError('Coefficient {} contains symbols.'.format(c))
+        if isinstance(c, sympy.Float):
+            return sympy.Rational(c), False
+        if c.has(sympy.Float):
+            return sympy.Rational(c.evalf(30)), False
+        return c, True
+    if isinstance(c, numbers.Integral):
+        return sympy.Integer(int(c)), True
+    if isinstance(c, numbers.Real):
+        return sympy.Rational(float(c)), False
+    raise TypeError('Coefficient {} is not a real number.'.format(c))
 
 
-def imaginary_stability_interval(p,q=None,tol=1.e-12):
+def _has_exact_coefficients(poly):
+    """True if no coefficient of the polynomial is a floating-point number."""
+    return all(_exact_number(c)[1] for c in poly.coeffs)
+
+
+def _imaginary_axis_polynomial(p, q):
+    r"""
+        Return the polynomial `G` such that
+
+        $$|P(iy)|^2 - |Q(iy)|^2 = G(y^2)$$
+
+        for real `y`, where `P` and `Q` are the polynomials *p* and *q* (with
+        real coefficients), as a SymPy ``Poly`` in `x=y^2`, together with a
+        flag that is True if *p* and *q* have exact coefficients.  `G` is
+        computed in exact arithmetic; floating-point coefficients are first
+        converted exactly to rationals.
+    """
+    x = sympy.Symbol('x')
+    exact = True
+
+    def squared_modulus(poly):
+        # P(iy) = A(y^2) + i y B(y^2), so |P(iy)|^2 = A(x)^2 + x B(x)^2.
+        nonlocal exact
+        c = []
+        for coeff in poly.coeffs[::-1]:     # Ascending powers
+            v, is_exact = _exact_number(coeff)
+            exact = exact and is_exact
+            c.append(v)
+        A = [(-1)**(k//2)*c[k] for k in range(0, len(c), 2)]
+        B = [(-1)**(k//2)*c[k] for k in range(1, len(c), 2)]
+        A = sympy.Poly(A[::-1], x, extension=True)
+        B = sympy.Poly(B[::-1] or [0], x, extension=True)
+        return A**2 + sympy.Poly(x, x)*B**2
+
+    G = squared_modulus(p) - squared_modulus(q)
+    return G, exact
+
+
+def _is_positive(c):
+    """Sign of a nonzero exact real number, evaluated with guaranteed accuracy."""
+    if c.is_Rational:
+        return c > 0
+    return bool(c.evalf(30, strict=True) > 0)
+
+
+def imaginary_stability_interval(p,q=None,order=None):
     r"""
         Length of imaginary axis half-interval contained in the
         region of absolute stability of the rational function `R=p/q`;
@@ -117,17 +110,27 @@ def imaginary_stability_interval(p,q=None,tol=1.e-12):
         Returns 0 if `|R(iy)|>1` for all small `y>0`, and ``numpy.inf`` if
         `|R(iy)|\le 1` for all real `y`.
 
-        The function finds where `|P(iy)|^2-|Q(iy)|^2`, a polynomial in
-        `x=y^2`, changes sign from non-positive to positive.  Because
-        `R(z)` approximates `\exp(z)`, this polynomial has a root of high
-        multiplicity at `x=0`.  A coefficient of it that is smaller than
-        *tol* times the sum of the magnitudes of the terms that form it is
-        treated as zero, so that rounding errors in floating-point
-        coefficients of *p* and *q* do not create spurious roots near 0.
-        The polynomial is formed in exact arithmetic (floating-point
-        coefficients are converted exactly to fractions).  Its roots are
-        found in floating point and used to bracket the end of the
-        interval, which is then located by bisection.
+        The polynomial `G(x)` with `G(y^2) = |P(iy)|^2-|Q(iy)|^2` is formed
+        in exact arithmetic, and the interval ends at its smallest positive
+        root of odd multiplicity (where it changes sign), which is found by
+        exact square-free factorization and real-root isolation.  No
+        tolerance is involved.
+
+        Because `R(z)` approximates `\exp(z)`, `G` has a root of high
+        multiplicity at `x=0`: if `R(z) = \exp(z) + O(z^{p+1})`, the
+        coefficients of `x^m` with `2m \le p` vanish.  When *p* or *q* has
+        floating-point coefficients, these coefficients are only close to
+        zero, and taken literally they can change the answer completely.
+        Such coefficients must therefore be accompanied by *order*, the
+        order `p` of approximation; the coefficients that it forces to
+        vanish are set to zero, and the rest are converted exactly to
+        rationals.  For exact coefficients *order* is optional; if it is
+        given, ValueError is raised unless those coefficients vanish.
+
+        For coefficients that are irrational (for instance involving
+        `\sqrt{3}`), the zero coefficients and the square-free factorization
+        are still exact, but the roots of each square-free factor are
+        isolated after rounding its coefficients to 50 digits.
 
         **Examples**::
 
@@ -142,69 +145,52 @@ def imaginary_stability_interval(p,q=None,tol=1.e-12):
             >>> stability_function.imaginary_stability_interval(p, q)
             inf
     """
-    from numpy.polynomial import polynomial as P
-
     if q is None:
         q = np.poly1d([1])
 
-    # G holds the coefficients in powers of x = (y/c)^2; pf and qf those of
-    # p and q in powers of z/c.
-    G, B, c, pf, qf = _imaginary_axis_coefficients(p, q)
-    # Remove negligible coefficients at both ends: the lowest ones belong
-    # to the root at x=0, and the highest ones are 0 when |R(iy)| tends to
-    # 1 as y tends to infinity.  Coefficients in between are kept, since
-    # some of them cancel heavily but are needed.
-    significant = np.nonzero(np.abs(G) > tol*B)[0]
-    if len(significant) == 0:   # |R(iy)| = 1 for all y
-        return np.inf
-    m = significant[0]
-    G = G[m:significant[-1]+1]  # Divide by x^m; this keeps the sign for x > 0
-    if G[0] > 0:        # |R(iy)| > 1 for small y > 0
-        return 0.
-
-    def excess(x):
-        """
-        A value with the sign of |R(iy)|^2 - 1 (if Q(iy) is not 0), where
-        x = (y/c)^2.  Expanding in powers of x loses accuracy for large x,
-        while evaluating P(iy) and Q(iy) directly loses it for small x,
-        because of the root at 0; use whichever has the smaller bound on
-        its rounding error.
-        """
-        eta = np.sqrt(x)
-        g = P.polyval(x, G)*x**m
-        g_err = P.polyval(x, np.abs(G))*x**m
-        pv = P.polyval(1j*eta, pf)
-        qv = P.polyval(1j*eta, qf)
-        d_err = abs(pv)*P.polyval(eta, np.abs(pf)) + abs(qv)*P.polyval(eta, np.abs(qf))
-        return g if g_err <= d_err else abs(pv)**2 - abs(qv)**2
-
-    # Test the sign between consecutive candidate roots of G, using the
-    # real parts of all its roots with positive real part as candidates.
-    # Extra candidates only add test points.
-    roots = P.polyroots(G)
-    cands = np.unique(roots.real[roots.real > 0])
-    if len(cands) == 0:
-        return np.inf
-    tests = np.append((np.append(0., cands[:-1]) + cands)/2, 2*cands[-1])
-    x_stable = 0.
-    for x in tests:
-        if excess(x) > 0:
-            break
-        x_stable = x
-    else:
-        return np.inf
-
-    # excess(x_stable) <= 0 < excess(x): bisect for the sign change.
-    x_unstable = x
-    for _ in range(200):
-        x_mid = (x_stable + x_unstable)/2
-        if x_mid in (x_stable, x_unstable):
-            break
-        if excess(x_mid) > 0:
-            x_unstable = x_mid
+    G, exact = _imaginary_axis_polynomial(p, q)
+    x = G.gen
+    coeffs = G.all_coeffs()[::-1]       # Ascending powers of x
+    if order is not None:
+        n_vanish = min(order//2 + 1, len(coeffs))   # Coefficients of x^m, 2m <= order
+        if exact:
+            if any(c != 0 for c in coeffs[:n_vanish]):
+                raise ValueError('p/q does not approximate exp(z) to order {}.'.format(order))
         else:
-            x_stable = x_mid
-    return float(c*np.sqrt(x_stable))
+            coeffs[:n_vanish] = [sympy.Integer(0)]*n_vanish
+    elif not exact:
+        raise ValueError('p or q has floating-point coefficients; pass the order '
+                         'to which p/q approximates exp(z) as the argument order.')
+
+    # Divide by the largest power of x that divides G; this does not change
+    # the sign of G for x > 0.
+    nonzero = [m for m, c in enumerate(coeffs) if c != 0]
+    if not nonzero:                     # |R(iy)| = 1 for all y
+        return np.inf
+    coeffs = coeffs[nonzero[0]:nonzero[-1]+1]
+    if _is_positive(coeffs[0]):         # |R(iy)| > 1 for small y > 0
+        return 0.
+    G = sympy.Poly(coeffs[::-1], x, extension=True)
+
+    # G(0) < 0.  The interval ends at the smallest positive root of a
+    # square-free factor of odd multiplicity.
+    x_end = None
+    for factor, multiplicity in G.sqf_list()[1]:
+        if multiplicity % 2 == 0:
+            continue
+        if not factor.get_domain().is_QQ and not factor.get_domain().is_ZZ:
+            factor = sympy.Poly([sympy.Rational(c.evalf(50)) for c in factor.all_coeffs()],
+                                x, domain=sympy.QQ)
+        roots = [(a, b) for (a, b), _ in factor.intervals(inf=0) if b > 0]
+        if not roots:
+            continue
+        a, b = min(roots)
+        a, b = factor.refine_root(a, b, eps=b/sympy.Integer(10)**20)
+        if x_end is None or a < x_end:
+            x_end = a
+    if x_end is None:
+        return np.inf
+    return float(sympy.sqrt(x_end).evalf(20))
 
 
 def real_stability_interval(p,q=None,eps=1.e-12):
