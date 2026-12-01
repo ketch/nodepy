@@ -1618,10 +1618,23 @@ class ExplicitRungeKuttaMethod(RungeKuttaMethod):
         return u_new
 
 
-    def imaginary_stability_interval(self,mode='exact',eps=1.e-14):
+    def imaginary_stability_interval(self,mode='exact',order=None):
         r"""
             Length of imaginary axis half-interval contained in the
             method's region of absolute stability.
+
+            *mode* is passed to :meth:`stability_function`; *mode='float'*
+            is faster for methods with many stages.  The interval is then
+            found in exact arithmetic, without any tolerance; see
+            :func:`nodepy.stability_function.imaginary_stability_interval`.
+
+            If the stability function has floating-point coefficients
+            (with *mode='float'*, or for a method whose coefficients are
+            floats), the coefficients that vanish because it approximates
+            `\exp(z)` to order *order* are set to zero.  By default *order*
+            is :meth:`linear_order`, computed exactly if the method's
+            coefficients are exact (in either mode), and otherwise with its
+            default tolerance.
 
             **Examples**::
 
@@ -1629,10 +1642,16 @@ class ExplicitRungeKuttaMethod(RungeKuttaMethod):
                 >>> rk4 = rk.loadRKM('RK44')
                 >>> rk4.imaginary_stability_interval() # doctest: +ELLIPSIS
                 2.8284271247461...
+                >>> rk.SSPRK3(16).imaginary_stability_interval(mode='float') # doctest: +ELLIPSIS
+                5.98496900627...
         """
         import nodepy.stability_function as stability_function
         p,q=self.stability_function(mode=mode)
-        return stability_function.imaginary_stability_interval(p,q,eps=eps)
+        if order is None and not (stability_function._has_exact_coefficients(p) and
+                                  stability_function._has_exact_coefficients(q)):
+            exact = not snp.has_floats(self.A, self.b)
+            order = self.linear_order(mode='exact' if exact else 'float')
+        return stability_function.imaginary_stability_interval(p,q,order=order)
 
     def real_stability_interval(self,mode='exact',eps=1.e-14):
         r"""
