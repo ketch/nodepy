@@ -259,6 +259,15 @@ class LinearOrderTest(ut.TestCase):
         with self.assertRaises(ValueError):
             rk.loadRKM('RK44').linear_order(mode='approximate')
 
+    def test_round_off_warning(self):
+        import warnings
+        method = rk.extrap(10)
+        self.assertEqual(method.linear_order(mode='exact'), 10)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter('always')
+            self.assertEqual(method.linear_order(), 0)
+        self.assertTrue(any('round-off' in str(x.message) for x in w))
+
 
 class RKPropertiesTest(ut.TestCase):
 
