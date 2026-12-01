@@ -95,7 +95,7 @@ class TwoNRungeKuttaMethod(ExplicitRungeKuttaMethod):
             >>> print(erk)
             RK45[2N]
             2N Method of Carpenter & Kennedy (1994)
-             0     |
+             0.000 |
              0.150 | 0.150
              0.370 |-0.009  0.379
              0.622 | 0.401 -0.602  0.823
@@ -693,11 +693,24 @@ def load_LSRK_RKOPT(file,lstype='2S',has_emb=False):
 def load_low_storage(which='All'):
     """
         Loads low-storage methods from the literature.
+
+        As in :func:`nodepy.runge_kutta_method.loadRKM`, coefficients are
+        stored as floating-point numbers unless they are known exactly.
+        The 2R and 3R methods of Kennedy, Carpenter and Lewis
+        (RK34[2R]C, RK45[2R]C, RK45[3R]C, RK58[3R]C and RK59[2R]S) are
+        published with rational coefficients, but these only approximate
+        the coefficients of the methods: the weights sum to 1 only to
+        within about 1e-26.  They are therefore converted to
+        floating-point numbers.
     """
     from sympy import Rational
 
     RK = {}
     one = Rational(1, 1)
+
+    def _approximate(*arrays):
+        # Rational approximations of the coefficients; see the docstring.
+        return [np.array(x, dtype=np.float64) for x in arrays]
 
     #================================================
     fullname  = 'RK45[2N]'
@@ -770,6 +783,7 @@ def load_low_storage(which='All'):
                      514528521746 * one /  5659431552419,
                      27030193851939 * one /  9429696342944,
                      -69544964788955 * one / 30262026368149])
+    a, b, bhat = _approximate(a, b, bhat)
     RK[shortname] = TwoRRungeKuttaPair(a, b, bhat, regs, fullname, description=description, shortname=shortname)
     #================================================
     fullname  = 'RK4(3)5[2R+]C'
@@ -790,6 +804,7 @@ def load_low_storage(which='All'):
                      -1563879915014 * one / 6823010717585,
                      606302364029 * one / 971179775848,
                      1097981568119 * one / 3980877426909])
+    a, b, bhat = _approximate(a, b, bhat)
     RK[shortname] = TwoRRungeKuttaPair(a, b, bhat, regs, fullname, description=description, shortname=shortname)
     #================================================
     fullname  = 'RK4(3)5[3R+]C'
@@ -814,6 +829,7 @@ def load_low_storage(which='All'):
                      Rational(  1882083615375 ,  8481715831096 ),
                      Rational(  1577862909606 ,  5567358792761 ),
                      Rational(   328334985361 ,  2316973589007 )])
+    a, b, bhat = _approximate(a, b, bhat)
     RK[shortname] = TwoRRungeKuttaPair(a, b, bhat, regs, fullname, description=description, shortname=shortname)
     #================================================
     fullname  = 'RK5(4)8[3R+]C'
@@ -849,6 +865,7 @@ def load_low_storage(which='All'):
                      768474111281 * one / 10081205039574,
                      3439095334143 * one / 10786306938509,
                      -3808726110015 * one / 23644487528593])
+    a, b, bhat = _approximate(a, b, bhat)
     RK[shortname] = TwoRRungeKuttaPair(a, b, bhat, regs, fullname, description=description, shortname=shortname)
     #================================================
     fullname  = 'RK5(4)9[2R+]S'
@@ -881,6 +898,7 @@ def load_low_storage(which='All'):
                      1454774750537 * one / 11112645198328,
                      772137014323 * one / 4386814405182,
                      277420604269 * one / 1857595682219])
+    a, b, bhat = _approximate(a, b, bhat)
     RK[shortname] = TwoRRungeKuttaPair(a, b, bhat, regs, fullname, description=description, shortname=shortname)
     #================================================
     fullname  = 'RK35[3S*]'

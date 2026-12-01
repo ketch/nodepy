@@ -2841,11 +2841,23 @@ def shu_osher_to_butcher(alpha,beta):
         \\end{align*}
 
         See :cite:`gottlieb2009`.
+
+        If *alpha* or *beta* contains floating-point numbers, *A* and *b*
+        are float64 arrays.  They are computed by converting the
+        coefficients exactly to rationals, solving exactly, and rounding
+        each result to the nearest floating-point number, so that the
+        conversion adds no rounding error beyond that final rounding.
+        Otherwise *A* and *b* are exact.
     """
     m=np.size(alpha,1)
     if not np.all([np.size(alpha,0),np.size(beta,0),
                     np.size(beta,1)]==[m+1,m+1,m]):
         raise Exception('Inconsistent dimensions of Shu-Osher arrays')
+
+    floating = snp.has_floats(alpha, beta)
+    if floating:
+        to_rational = np.vectorize(lambda v: sympy.Rational(float(v)), otypes=[object])
+        alpha, beta = to_rational(alpha), to_rational(beta)
 
     alph = snp.zeros( (m+1,m+1) )
     bet = snp.zeros( (m+1,m+1) )
@@ -2856,6 +2868,8 @@ def shu_osher_to_butcher(alpha,beta):
     A = K[:m,:m]
     b = K[m,:m]
 
+    if floating:
+        return snp.to_float(A), snp.to_float(b)
     A = snp.simplify(A)
     b = snp.simplify(b)
     return A,b
@@ -2921,6 +2935,17 @@ def loadRKM(which='All'):
           * 'LobattoIIIC4':  :cite:`chipman1971`
           * 'RadauIIA2':  :cite:`ehle1969`
           * 'RadauIIA3':  :cite:`ehle1969`
+
+        Coefficients that are known exactly are stored as SymPy numbers, so
+        that computations with ``mode='exact'`` are exact.  All other
+        coefficients are stored as floating-point numbers (``float64``).
+        This includes coefficients that are published as rational numbers
+        but are only approximations to the coefficients of the method, so
+        that they do not satisfy the order conditions exactly: computing
+        with them exactly would give misleading results, such as a linear
+        order of 0.  Of the methods above, this applies to 'CMR6', whose
+        weights sum to 1 only to within about 4e-17; see also
+        :func:`nodepy.low_storage_rk.load_low_storage`.
     """
     from sympy import sqrt, Rational
 
@@ -3274,7 +3299,11 @@ def loadRKM(which='All'):
         [3*one/40,0,9*one/40,0,0,0,0,0,0],[86727015*one/196851553,-60129073*one/52624712,957436434*one/1378352377,83886832*one/147842441,0,0,0,0,0],[-86860849*one/45628967,111022885*one/25716487,108046682*one/101167669,-141756746*one/36005461,73139862*one/60170633,0,0,0,0],[77759591*one/16096467,-49252809*one/6452555,-381680111*one/51572984,879269579*one/66788831,-90453121*one/33722162,111179552*one/157155827,0,0,0],[237564263*one/39280295,-100523239*one/10677940,-265574846*one/27330247,317978411*one/18988713,-124494385*one/35453627,86822444*one/100138635,-12873523*one/724232625,0,0],[17572349*one/289262523,0*one,57513011*one/201864250,15587306*one/354501571,71783021*one/234982865,29672000*one/180480167,65567621*one/127060952,-79074570*one/210557597,0]])
     b=np.array([17572349*one/289262523, 0*one, 57513011*one/201864250, 15587306*one/354501571, 71783021*one/234982865, 29672000*one/180480167, 65567621*one/127060952, -79074570*one/210557597, 0])
     bhat=np.array([15231665*one/510830334, 0, 59452991*one/116050448, -28398517*one/122437738, 56673824*one/137010559, 68003849*one/426673583, 7097631*one/37564021, -71226429*one/583093742, 1*one/20])
-    RK['CMR6']=ExplicitRungeKuttaPair(A.astype('float64'),b,bhat,name='Calvo 6(5)',
+    # These rationals approximate the coefficients of the method; they do not
+    # satisfy the order conditions exactly (sum(b) - 1 is about 4e-17), so
+    # they are stored as floats.  See the docstring.
+    RK['CMR6']=ExplicitRungeKuttaPair(A.astype('float64'),b.astype('float64'),
+                                      bhat.astype('float64'),name='Calvo 6(5)',
                                       shortname='Calvo RK6(5)')
     #================================================
     A=np.array([[0,0,0,0],
