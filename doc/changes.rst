@@ -1,6 +1,27 @@
 
 .. _changes:
 
+Changes since version 1.2.0
+===========================
+
+Changes that can affect results or existing code
+------------------------------------------------
+- ``imaginary_stability_interval`` gave wrong results, usually a spurious
+  value close to 0, when the stability polynomial has floating-point
+  coefficients: with ``mode='float'``, and with the default
+  ``mode='exact'`` for methods whose coefficients are stored as floats.
+  For example, RK44 gave 0.0003 instead of 2.83 with ``mode='float'``,
+  Tsit5 gave 0 instead of 0.478, and GL3 gave 0 instead of infinity.  For
+  methods with many stages (such as ``SSPRK3(64)``) the result was
+  inaccurate in both modes.  The function now forms the relevant
+  polynomial exactly, ignores coefficients at the rounding-error level
+  near its root at 0, and locates the end of the interval by bisection.
+- In exact mode, ``imaginary_stability_interval`` is much faster; for
+  ``SSPRK3(25)`` it takes a fraction of a second instead of many minutes.
+- The *eps* argument of ``imaginary_stability_interval`` is replaced by
+  *tol*, a relative tolerance below which coefficients are treated as
+  rounding errors.
+
 What's new in version 1.2
 =========================
 

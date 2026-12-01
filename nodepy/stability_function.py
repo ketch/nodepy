@@ -34,10 +34,100 @@ def E_polynomial(p, q=None):
     Epoly = qiy*qmiy - piy*pmiy
     return Epoly
 
-def imaginary_stability_interval(p,q=None,eps=1.e-14):
+def _log2_abs(c):
+    """log2(|c|) for a nonzero float or exact value, without underflow."""
+    if isinstance(c, sympy.Basic):
+        return float(sympy.log(abs(sympy.N(c)), 2))
+    return float(np.log2(abs(c)))
+
+
+def _imaginary_axis_coefficients(p, q):
+    r"""
+        Return arrays G and B, a scale factor `c`, and the scaled
+        floating-point coefficients of *p* and *q* (in ascending order and
+        of equal length), such that
+
+        $$|P(icy)|^2 - |Q(icy)|^2 = \sum_m G_m y^{2m}$$
+
+        for real `y`, where `P` and `Q` are the polynomials *p* and *q*
+        with real coefficients.  (The odd powers of `y` cancel.)
+        `B_m` is the sum of the magnitudes of the terms that make up
+        `G_m`, so that `|G_m|/B_m` measures the cancellation in `G_m`.
+
+        The scale factor `c` is a power of 2, chosen so that the leading
+        coefficient of the scaled polynomials is close to 1.  Without it,
+        the coefficients of methods with many stages under- or overflow.
+        Scaling by a power of 2 introduces no rounding error.
+
+        `G_m` is computed in exact arithmetic and then rounded to floating
+        point.  Floating-point coefficients of *p* and *q* are converted
+        exactly to fractions first: many of the `G_m` cancel heavily for
+        methods with many stages, so computing them in floating point would
+        make them inaccurate.
+    """
+    from fractions import Fraction
+
+    pc = list(p.coeffs[::-1])   # Ascending powers
+    qc = list(q.coeffs[::-1])
+
+    # Choose c = 2^e with |lead|*c^deg close to 1 for p or q, whichever
+    # gives the smaller c.
+    exponents = [-_log2_abs(cs[-1])/(len(cs)-1)
+                 for cs in (pc, qc) if len(cs) > 1 and not snp.is_zero(cs[-1])]
+    e = int(round(min(exponents))) if exponents else 0
+    for cs in (pc, qc):
+        for k in range(len(cs)):
+            if isinstance(cs[k], sympy.Basic):
+                cs[k] = cs[k]*sympy.Integer(2)**(e*k)
+            else:
+                cs[k] = np.ldexp(cs[k], e*k)
+
+    n = max(len(pc), len(qc))
+    pc += [0]*(n-len(pc))
+    qc += [0]*(n-len(qc))
+    pf = snp.to_float(pc)
+    qf = snp.to_float(qc)
+    if any(isinstance(x, sympy.Basic) for x in pc+qc):
+        exact = lambda x: x if isinstance(x, sympy.Basic) else sympy.Rational(float(x))
+    else:
+        exact = lambda x: Fraction(float(x))
+    pc = [exact(x) for x in pc]
+    qc = [exact(x) for x in qc]
+
+    G = []
+    B = np.zeros(n)
+    for m in range(n):
+        g = 0
+        for j in range(max(0, 2*m-n+1), min(2*m, n-1)+1):
+            k = 2*m-j
+            # The coefficient of y^(2m) in P(iy)*P(-iy) is the sum of
+            # i^j (-i)^k p_j p_k = (-1)^(m-j) p_j p_k over j+k = 2m.
+            sign = 1 if (m-j) % 2 == 0 else -1
+            g += sign*(pc[j]*pc[k] - qc[j]*qc[k])
+            B[m] += abs(pf[j]*pf[k]) + abs(qf[j]*qf[k])
+        G.append(g)
+    return snp.to_float(G), B, 2.0**e, pf, qf
+
+
+def imaginary_stability_interval(p,q=None,tol=1.e-12):
     r"""
         Length of imaginary axis half-interval contained in the
-        method's region of absolute stability.
+        region of absolute stability of the rational function `R=p/q`;
+        i.e. the largest `Y` such that `|R(iy)|\le 1` for all `y` in `[0,Y]`.
+        Returns 0 if `|R(iy)|>1` for all small `y>0`, and ``numpy.inf`` if
+        `|R(iy)|\le 1` for all real `y`.
+
+        The function finds where `|P(iy)|^2-|Q(iy)|^2`, a polynomial in
+        `x=y^2`, changes sign from non-positive to positive.  Because
+        `R(z)` approximates `\exp(z)`, this polynomial has a root of high
+        multiplicity at `x=0`.  A coefficient of it that is smaller than
+        *tol* times the sum of the magnitudes of the terms that form it is
+        treated as zero, so that rounding errors in floating-point
+        coefficients of *p* and *q* do not create spurious roots near 0.
+        The polynomial is formed in exact arithmetic (floating-point
+        coefficients are converted exactly to fractions).  Its roots are
+        found in floating point and used to bracket the end of the
+        interval, which is then located by bisection.
 
         **Examples**::
 
@@ -45,65 +135,76 @@ def imaginary_stability_interval(p,q=None,eps=1.e-14):
             >>> rk4 = rk.loadRKM('RK44')
             >>> rk4.imaginary_stability_interval() #doctest: +ELLIPSIS
             2.8284271247...
+            >>> rk4.imaginary_stability_interval(mode='float') #doctest: +ELLIPSIS
+            2.8284271247...
+            >>> from nodepy import stability_function
+            >>> p, q = stability_function.pade_exp(2, 2)
+            >>> stability_function.imaginary_stability_interval(p, q)
+            inf
     """
+    from numpy.polynomial import polynomial as P
+
     if q is None:
-        q = np.poly1d([1.])
+        q = np.poly1d([1])
 
-    c = p.c[::-1].copy()
-    c[1::2] = 0      # Zero the odd coefficients to get real part
-    c[::2][1::2] = -1*c[::2][1::2]  # Negate coefficients with even powers of i
-    p1 = np.poly1d(c[::-1])
+    # G holds the coefficients in powers of x = (y/c)^2; pf and qf those of
+    # p and q in powers of z/c.
+    G, B, c, pf, qf = _imaginary_axis_coefficients(p, q)
+    # Remove negligible coefficients at both ends: the lowest ones belong
+    # to the root at x=0, and the highest ones are 0 when |R(iy)| tends to
+    # 1 as y tends to infinity.  Coefficients in between are kept, since
+    # some of them cancel heavily but are needed.
+    significant = np.nonzero(np.abs(G) > tol*B)[0]
+    if len(significant) == 0:   # |R(iy)| = 1 for all y
+        return np.inf
+    m = significant[0]
+    G = G[m:significant[-1]+1]  # Divide by x^m; this keeps the sign for x > 0
+    if G[0] > 0:        # |R(iy)| > 1 for small y > 0
+        return 0.
 
-    c = p.c[::-1].copy()
-    c[::2] = 0      # Zero the even coefficients to get imaginary part
-    c[1::2][1::2] = -1*c[1::2][1::2]  # Negate coefficients with even powers of i
-    p2 = np.poly1d(c[::-1])
+    def excess(x):
+        """
+        A value with the sign of |R(iy)|^2 - 1 (if Q(iy) is not 0), where
+        x = (y/c)^2.  Expanding in powers of x loses accuracy for large x,
+        while evaluating P(iy) and Q(iy) directly loses it for small x,
+        because of the root at 0; use whichever has the smaller bound on
+        its rounding error.
+        """
+        eta = np.sqrt(x)
+        g = P.polyval(x, G)*x**m
+        g_err = P.polyval(x, np.abs(G))*x**m
+        pv = P.polyval(1j*eta, pf)
+        qv = P.polyval(1j*eta, qf)
+        d_err = abs(pv)*P.polyval(eta, np.abs(pf)) + abs(qv)*P.polyval(eta, np.abs(qf))
+        return g if g_err <= d_err else abs(pv)**2 - abs(qv)**2
 
-    c = q.c[::-1].copy()
-    c[1::2] = 0      # Zero the odd coefficients to get real part
-    c[::2][1::2] = -1*c[::2][1::2]  # Negate coefficients with even powers of i
-    q1 = np.poly1d(c[::-1])
-
-    c = q.c[::-1].copy()
-    c[::2] = 0      # Zero the even coefficients to get imaginary part
-    c[1::2][1::2] = -1*c[1::2][1::2]  # Negate coefficients with even powers of i
-    q2 = np.poly1d(c[::-1])
-
-    ppq = p1**2 + p2**2 + q1**2 + q2**2
-    pmq = p1**2 + p2**2 - q1**2 - q2**2
-
-    ppq_roots = np.array([x.real for x in ppq.r if abs(x.imag)<eps and x.real>0])
-    pmq_roots = np.array([x.real for x in pmq.r if abs(x.imag)<eps and x.real>0])
-
-    if len(pmq_roots)>0: pmqr = np.min(pmq_roots)
-    else: pmqr = np.inf
-    if len(ppq_roots)>0: ppqr = np.min(ppq_roots)
-    else: ppqr = np.inf
-
-    mr = min(pmqr,ppqr)
-
-    if mr == np.inf:
-        # Stability region boundary does not touch/cross the imaginary axis
-        # If it's explicit, it must be unstable for all imaginary values
-        if len(q.coeffs)==1: return 0
-        z = 1j/2.
+    # Test the sign between consecutive candidate roots of G, using the
+    # real parts of all its roots with positive real part as candidates.
+    # Extra candidates only add test points.
+    roots = P.polyroots(G)
+    cands = np.unique(roots.real[roots.real > 0])
+    if len(cands) == 0:
+        return np.inf
+    tests = np.append((np.append(0., cands[:-1]) + cands)/2, 2*cands[-1])
+    x_stable = 0.
+    for x in tests:
+        if excess(x) > 0:
+            break
+        x_stable = x
     else:
-        z = mr*1j/2.
+        return np.inf
 
-    val = 1
-    while val==1:
-        # Check whether it is stable between 0 and mr
-        # This could be wrong if the stability boundary is tangent to the imaginary axis at mr
-        val = np.abs(p(z)/q(z))
-        if val<1:
-            return float(mr)
-        elif val==1:
-            z = z/2.
+    # excess(x_stable) <= 0 < excess(x): bisect for the sign change.
+    x_unstable = x
+    for _ in range(200):
+        x_mid = (x_stable + x_unstable)/2
+        if x_mid in (x_stable, x_unstable):
+            break
+        if excess(x_mid) > 0:
+            x_unstable = x_mid
         else:
-            return 0
-        if np.abs(z)<1.e-10:
-            warnings.warn('Unable to determine the exact imaginary stability interval.', stacklevel=2)
-            return float(mr)
+            x_stable = x_mid
+    return float(c*np.sqrt(x_stable))
 
 
 def real_stability_interval(p,q=None,eps=1.e-12):

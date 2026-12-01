@@ -1529,10 +1529,18 @@ class ExplicitRungeKuttaMethod(RungeKuttaMethod):
         return u_new
 
 
-    def imaginary_stability_interval(self,mode='exact',eps=1.e-14):
+    def imaginary_stability_interval(self,mode='exact',tol=1.e-12):
         r"""
             Length of imaginary axis half-interval contained in the
             method's region of absolute stability.
+
+            *mode* is passed to :meth:`stability_function`.  With
+            *mode='exact'* and exact coefficients, the polynomial whose
+            roots determine the interval is formed exactly; the roots are
+            found in floating point in either mode.  *mode='float'* is
+            much faster for methods with many stages.  See
+            :func:`nodepy.stability_function.imaginary_stability_interval`
+            for the meaning of *tol*.
 
             **Examples**::
 
@@ -1540,10 +1548,12 @@ class ExplicitRungeKuttaMethod(RungeKuttaMethod):
                 >>> rk4 = rk.loadRKM('RK44')
                 >>> rk4.imaginary_stability_interval() # doctest: +ELLIPSIS
                 2.8284271247461...
+                >>> rk.SSPRK3(16).imaginary_stability_interval(mode='float') # doctest: +ELLIPSIS
+                5.98496900627...
         """
         import nodepy.stability_function as stability_function
         p,q=self.stability_function(mode=mode)
-        return stability_function.imaginary_stability_interval(p,q,eps=eps)
+        return stability_function.imaginary_stability_interval(p,q,tol=tol)
 
     def real_stability_interval(self,mode='exact',eps=1.e-14):
         r"""

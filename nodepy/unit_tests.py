@@ -269,6 +269,54 @@ class RKPropertiesTest(ut.TestCase):
         self.assertEqual(stability_function.imaginary_stability_interval(p, q), np.inf)
 
 
+class ImaginaryStabilityIntervalTest(ut.TestCase):
+    """
+    Regression tests for issue #128: floating-point coefficients gave
+    spurious values near 0.  The reference values were checked by
+    evaluating |R(iy)| in 60-digit arithmetic.
+    """
+
+    def _both_modes(self, method):
+        return [method.imaginary_stability_interval(mode=mode)
+                for mode in ('exact', 'float')]
+
+    def test_rational_coefficients(self):
+        import numpy as np
+        cases = [('RK44', 2*np.sqrt(2)), ('Heun33', np.sqrt(3)),
+                 ('SSP104', 4.9214530707), ('BS5', 1.6643168882)]
+        for name, value in cases:
+            for result in self._both_modes(rk.loadRKM(name)):
+                self.assertAlmostEqual(result, value, 8, msg=name)
+
+    def test_floating_point_coefficients(self):
+        cases = [('Tsit5', 0.4779788689), ('SSP54', 3.2783555976), ('CMR6', 2.6092677266)]
+        for name, value in cases:
+            for result in self._both_modes(rk.loadRKM(name)):
+                self.assertAlmostEqual(result, value, 8, msg=name)
+
+    def test_unstable_near_origin(self):
+        # |R(iy)| > 1 for all small y > 0.  For PD8 the leading term of
+        # |R(iy)|^2 - 1 is 5.9e-8 y^10; the stored floating-point
+        # coefficients add terms of size 1e-15 y^2 that must be ignored.
+        for name in ['SSP22', 'HH5', 'PD8']:
+            self.assertEqual(self._both_modes(rk.loadRKM(name)), [0., 0.], msg=name)
+
+    def test_many_stages(self):
+        cases = [(16, 5.98496900627), (64, 13.2227686058), (144, 20.3742152739)]
+        for s, value in cases:
+            for result in self._both_modes(rk.SSPRK3(s)):
+                self.assertAlmostEqual(result, value, 6, msg=s)
+
+    def test_A_stable_methods(self):
+        import numpy as np
+        from nodepy import stability_function
+        for name in ['GL3', 'RadauIIA3', 'SDIRK34']:
+            for mode in ('exact', 'float'):
+                p, q = rk.loadRKM(name).stability_function(mode=mode)
+                self.assertEqual(stability_function.imaginary_stability_interval(p, q),
+                                 np.inf, msg=name)
+
+
 class LMMPropertiesTest(ut.TestCase):
 
     def test_ssp_coefficient_of_backward_euler(self):
