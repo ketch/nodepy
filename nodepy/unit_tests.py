@@ -249,6 +249,11 @@ class LinearOrderTest(ut.TestCase):
         self.assertEqual(method.linear_order(), 5)
         with self.assertRaises(ValueError):
             method.linear_order(mode='exact')
+        # CMR6 stores SymPy Floats in an array with dtype object.
+        method = rk.loadRKM('CMR6')
+        self.assertEqual(method.linear_order(), 6)
+        with self.assertRaises(ValueError):
+            method.linear_order(mode='exact')
 
     def test_unknown_mode(self):
         with self.assertRaises(ValueError):

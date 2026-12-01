@@ -731,7 +731,7 @@ class RungeKuttaMethod(GeneralLinearMethod):
             def holds(j, r):
                 return abs(r) <= tol
         elif mode=='exact':
-            if not snp.is_exact(self.A, self.b):
+            if snp.has_floats(self.A, self.b):
                 raise ValueError("mode='exact' requires exact coefficients; this "
                                  "method has floating-point coefficients, which "
                                  "satisfy the conditions only approximately.")

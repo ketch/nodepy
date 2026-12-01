@@ -32,6 +32,9 @@ New features
   linear constant-coefficient problems, i.e. the largest `p` with
   `R(z) = \exp(z) + O(z^{p+1})`.  It can exceed the classical order; for
   example, NSSP32 has order 2 and linear order 3.
+- ``nodepy.snp.has_floats`` tells whether any entry of an array is a
+  floating-point number, including SymPy Floats stored in arrays with
+  dtype object (which ``is_exact`` reports as exact).
 
 What's new in version 1.2
 =========================

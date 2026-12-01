@@ -62,6 +62,36 @@ def is_exact(*arrays):
     return any(np.asarray(x).dtype == object for x in arrays if x is not None)
 
 
+def has_floats(*arrays):
+    """
+    True if any entry of the arrays is a floating-point number: a Python or
+    NumPy float, a SymPy Float, or a SymPy expression containing one.
+    Unlike :func:`is_exact`, this looks at the entries rather than the dtype,
+    so it also detects SymPy Floats stored in arrays with dtype object.
+    Arguments that are None are ignored.
+
+    **Examples**::
+
+        >>> import numpy as np, sympy
+        >>> from nodepy import snp
+        >>> snp.has_floats(np.array([sympy.Rational(1, 2)], dtype=object))
+        False
+        >>> snp.has_floats(np.array([sympy.Float(0.5)], dtype=object))
+        True
+        >>> snp.has_floats(np.array([1., 2.]))
+        True
+    """
+    for x in arrays:
+        if x is None:
+            continue
+        for v in np.asarray(x, dtype=object).flat:
+            if isinstance(v, (float, np.floating)):
+                return True
+            if isinstance(v, sympy.Basic) and v.has(sympy.Float):
+                return True
+    return False
+
+
 def to_float(x):
     """
     Return a new floating-point (numpy.float64) array with the values of x.
